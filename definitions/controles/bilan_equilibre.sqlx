@@ -1,0 +1,9 @@
+config {
+  type: "assertion",
+  description: "Contrôle 1a-4 : bilan équilibré (reporting.controle_bilan_t), écart ≤ 1 € pour chaque mois clos (le mois en cours est exclu). Au 15/12/2026 ce contrôle échoue déjà : 10/2026 −298,59 € et 11/2026 −481,79 € (cause à trouver ; 10/2026 est l'écart connu, identique à EMAsphere)."
+}
+
+SELECT periode, actif, passif, resultat_cumule, affectation, ROUND(ecart, 2) AS ecart
+FROM `tempora-finance.reporting.controle_bilan_t`
+WHERE periode < FORMAT_DATE('%Y-%m', CURRENT_DATE('Europe/Brussels'))
+  AND ABS(ecart) > 1

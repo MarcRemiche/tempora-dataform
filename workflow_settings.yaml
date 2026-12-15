@@ -1,0 +1,8 @@
+# Réglages Dataform (15/12/2026). Lot 1a : contrôles seuls, en lecture sur la production.
+# Les contrôles (« assertions ») créent leurs vues de travail dans reporting_dev, seul dataset où
+# le compte dataform-runner peut écrire.
+defaultProject: tempora-finance
+defaultLocation: EU
+defaultDataset: reporting_dev
+defaultAssertionDataset: reporting_dev
+dataformCoreVersion: 3.0.0

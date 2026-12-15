@@ -1,0 +1,33 @@
+config {
+  type: "assertion",
+  description: "Contrôle 1a-1 : P&L de l'app (pnl_ecritures_t, écritures seulement) = grand livre d'Odoo (comptes 60-68 et 70-78), par société et par mois, à 1 € près. Une ligne = un mois d'une société en écart. Règle de Marc du 15/12/2026 : « à l'euro près pour éviter une déviance silencieuse »."
+}
+
+-- Grand livre : écritures comptabilisées d'odoo_raw. Le code du compte est lu dans le contexte de la société
+-- de la ligne (company_ctx_id) : dans Odoo 19 un même compte peut avoir un code différent par société.
+-- Comptes 69 et 79 (affectation du résultat) exclus, comme dans l'app.
+WITH acc AS (
+  SELECT id, company_ctx_id, ANY_VALUE(code) AS code
+  FROM `tempora-finance.odoo_raw.account_account` GROUP BY 1, 2),
+gl AS (
+  SELECT l.company_id_id AS cid, FORMAT_DATE('%Y-%m', l.date) AS mois, ROUND(-SUM(l.balance), 2) AS montant
+  FROM `tempora-finance.odoo_raw.account_move_line` l
+  JOIN acc a ON a.id = l.account_id_id AND a.company_ctx_id = l.company_id_id
+  WHERE l.parent_state = 'posted'
+    AND REGEXP_CONTAINS(a.code, r'^(6[0-8]|7[0-8])')
+    AND l.date >= '2023-01-01'
+    AND FORMAT_DATE('%Y-%m', l.date) <= FORMAT_DATE('%Y-%m', CURRENT_DATE('Europe/Brussels'))
+  GROUP BY 1, 2),
+app AS (
+  SELECT `Nom de l'entité` AS entite, `Période` AS mois, ROUND(SUM(Montant), 2) AS montant
+  FROM `tempora-finance.reporting.pnl_ecritures_t`
+  WHERE Source = 'Écriture' AND `Période` >= '2023-01'
+    AND REGEXP_CONTAINS(`Compte détaillé`, r'^(6[0-8]|7[0-8])')
+  GROUP BY 1, 2),
+ent AS (SELECT cid, entite FROM `tempora-finance.reporting.ref_entites`)
+SELECT ent.entite, gl.cid, gl.mois, gl.montant AS grand_livre, app.montant AS app,
+       ROUND(IFNULL(app.montant, 0) - gl.montant, 2) AS ecart
+FROM gl
+JOIN ent USING (cid)                       -- les sociétés hors app sont contrôlées par societes_hors_app
+LEFT JOIN app ON app.entite = ent.entite AND app.mois = gl.mois
+WHERE ABS(IFNULL(app.montant, 0) - gl.montant) > 1
