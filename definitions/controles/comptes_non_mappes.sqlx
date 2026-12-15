@@ -1,0 +1,15 @@
+config {
+  type: "assertion",
+  description: "Contrôle 1a-5 : aucun compte sans correspondance. (a) aucune ligne « ? Compte non mappé » dans pnl_ecritures_t ; (b) aucune ligne « ? » dans export_pnl_t (code ou catégorie du Forecast ; table gardée pendant la pause du Forecast, décision de Marc du 15/12/2026). Correction : app, page Mapping des comptes ou Correspondance Forecast."
+}
+
+SELECT 'pnl_ecritures_t' AS table_controlee, `Nom de l'entité` AS entite, `Compte détaillé` AS compte,
+       COUNT(*) AS lignes, ROUND(SUM(Montant), 2) AS montant
+FROM `tempora-finance.reporting.pnl_ecritures_t`
+WHERE STARTS_WITH(`Catégorie de compte`, '?')
+GROUP BY 1, 2, 3
+UNION ALL
+SELECT 'export_pnl_t', CAST(NULL AS STRING), compte, COUNT(*), ROUND(SUM(montant), 2)
+FROM `tempora-finance.reporting.export_pnl_t`
+WHERE code = '?' OR categorie_pnl = '?'
+GROUP BY 1, 2, 3

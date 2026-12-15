@@ -1,0 +1,20 @@
+config {
+  type: "assertion",
+  description: "Contrôle 1a-3 : aucune société Odoo avec des écritures de P&L (60-68, 70-78) depuis 2023 n'est absente de l'app (reporting.ref_entites). Une nouvelle société ne doit pas disparaître sans bruit (cas de SEMEASE, découvert le 15/12/2026). Pour exclure volontairement une société : l'ajouter à la liste ci-dessous, avec la date et la décision de Marc."
+}
+
+WITH exclues AS (
+  -- (cid, raison) : aucune exclusion au 15/12/2026
+  SELECT * FROM UNNEST(ARRAY<STRUCT<cid INT64, raison STRING>>[])),
+acc AS (
+  SELECT id, company_ctx_id, ANY_VALUE(code) AS code
+  FROM `tempora-finance.odoo_raw.account_account` GROUP BY 1, 2)
+SELECT l.company_id_id AS cid, c.name AS societe_odoo, COUNT(*) AS lignes, ROUND(-SUM(l.balance), 2) AS montant
+FROM `tempora-finance.odoo_raw.account_move_line` l
+JOIN acc a ON a.id = l.account_id_id AND a.company_ctx_id = l.company_id_id
+LEFT JOIN `tempora-finance.odoo_raw.res_company` c ON c.id = l.company_id_id
+WHERE l.parent_state = 'posted' AND l.date >= '2023-01-01'
+  AND REGEXP_CONTAINS(a.code, r'^(6[0-8]|7[0-8])')
+  AND l.company_id_id NOT IN (SELECT cid FROM `tempora-finance.reporting.ref_entites`)
+  AND l.company_id_id NOT IN (SELECT cid FROM exclues)
+GROUP BY 1, 2

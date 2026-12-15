@@ -1,0 +1,12 @@
+config {
+  type: "assertion",
+  description: "Contrôle 1a-6 : données de moins de 26 h. (a) dernier chargement Odoo réussi (odoo_raw._load_log) ; (b) dernier calcul des tables de l'app (reporting.rafraichi_le). 24 h + 2 h de marge pour la durée de la synchro. Sans ce contrôle, une synchro en échec laisse l'app sur les chiffres de la veille sans le dire (cas du 27-29/11/2026)."
+}
+
+SELECT 'chargement Odoo (odoo_raw._load_log)' AS etape, MAX(loaded_utc) AS dernier_passage
+FROM `tempora-finance.odoo_raw._load_log`
+HAVING MAX(loaded_utc) IS NULL OR MAX(loaded_utc) < TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 26 HOUR)
+UNION ALL
+SELECT 'calcul des tables (reporting.rafraichi_le)', MAX(horodatage)
+FROM `tempora-finance.reporting.rafraichi_le`
+HAVING MAX(horodatage) IS NULL OR MAX(horodatage) < TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 26 HOUR)

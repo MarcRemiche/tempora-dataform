@@ -1,0 +1,30 @@
+config {
+  type: "assertion",
+  description: "Contrôle 1a-2 : même comparaison que pnl_grand_livre_mois, mais en cumul depuis le 1er janvier de chaque année, par société, à 1 € près. Attrape une petite dérive répétée chaque mois sous le seuil mensuel."
+}
+
+WITH acc AS (
+  SELECT id, company_ctx_id, ANY_VALUE(code) AS code
+  FROM `tempora-finance.odoo_raw.account_account` GROUP BY 1, 2),
+gl AS (
+  SELECT l.company_id_id AS cid, FORMAT_DATE('%Y', l.date) AS annee, ROUND(-SUM(l.balance), 2) AS montant
+  FROM `tempora-finance.odoo_raw.account_move_line` l
+  JOIN acc a ON a.id = l.account_id_id AND a.company_ctx_id = l.company_id_id
+  WHERE l.parent_state = 'posted'
+    AND REGEXP_CONTAINS(a.code, r'^(6[0-8]|7[0-8])')
+    AND l.date >= '2023-01-01'
+    AND FORMAT_DATE('%Y-%m', l.date) <= FORMAT_DATE('%Y-%m', CURRENT_DATE('Europe/Brussels'))
+  GROUP BY 1, 2),
+app AS (
+  SELECT `Nom de l'entité` AS entite, LEFT(`Période`, 4) AS annee, ROUND(SUM(Montant), 2) AS montant
+  FROM `tempora-finance.reporting.pnl_ecritures_t`
+  WHERE Source = 'Écriture' AND `Période` >= '2023-01'
+    AND REGEXP_CONTAINS(`Compte détaillé`, r'^(6[0-8]|7[0-8])')
+  GROUP BY 1, 2),
+ent AS (SELECT cid, entite FROM `tempora-finance.reporting.ref_entites`)
+SELECT ent.entite, gl.cid, gl.annee, gl.montant AS grand_livre, app.montant AS app,
+       ROUND(IFNULL(app.montant, 0) - gl.montant, 2) AS ecart
+FROM gl
+JOIN ent USING (cid)
+LEFT JOIN app ON app.entite = ent.entite AND app.annee = gl.annee
+WHERE ABS(IFNULL(app.montant, 0) - gl.montant) > 1
