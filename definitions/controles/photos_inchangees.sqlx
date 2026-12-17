@@ -1,0 +1,34 @@
+config {
+  type: "assertion",
+  description: "Chantier 1.3 (17/12/2026) : aucune photo du conseil ne doit changer après sa prise. Compare le registre (reporting.t_pnl_photos_registre, écrit à la prise de vue par l'app) au contenu réel de t_pnl_photos et t_pnl_photos_lignes : nombre de lignes, total et empreintes. Signale aussi une photo prise après le 17/12/2026 sans registre. Mêmes formules d'empreinte que app/photos.py (dépôt tempora-reporting)."
+}
+
+WITH reel AS (
+  SELECT photo, MIN(date_photo) AS date_photo, COUNT(*) AS nb_lignes, ROUND(SUM(montant), 2) AS total,
+         CAST(BIT_XOR(FARM_FINGERPRINT(TO_JSON_STRING(STRUCT(mois, entite, lieu, projet, type_depense,
+           categorie, compte, source, montant, nb_lignes)))) AS STRING) AS empreinte
+  FROM `tempora-finance.reporting.t_pnl_photos`
+  GROUP BY photo
+),
+lignes AS (
+  SELECT photo, CAST(BIT_XOR(FARM_FINGERPRINT(TO_JSON_STRING(STRUCT(tableau, categorie, compte, entite,
+           rubrique)))) AS STRING) AS empreinte_lignes
+  FROM `tempora-finance.reporting.t_pnl_photos_lignes`
+  GROUP BY photo
+)
+SELECT COALESCE(g.photo, r.photo) AS photo,
+       CASE
+         WHEN r.photo IS NULL THEN 'photo supprimée'
+         WHEN g.photo IS NULL THEN 'photo sans registre'
+         WHEN g.nb_lignes != r.nb_lignes OR ABS(g.total - r.total) > 0.005 OR g.empreinte != r.empreinte
+           THEN 'montants modifiés'
+         ELSE 'lignes du P&L modifiées'
+       END AS probleme,
+       g.nb_lignes AS nb_attendu, r.nb_lignes AS nb_reel, g.total AS total_attendu, r.total AS total_reel
+FROM `tempora-finance.reporting.t_pnl_photos_registre` g
+FULL JOIN reel r ON r.photo = g.photo
+LEFT JOIN lignes l ON l.photo = COALESCE(g.photo, r.photo)
+WHERE r.photo IS NULL
+   OR (g.photo IS NULL AND r.date_photo >= TIMESTAMP('2026-12-18', 'Europe/Brussels'))
+   OR (g.photo IS NOT NULL AND (g.nb_lignes != r.nb_lignes OR ABS(g.total - r.total) > 0.005
+       OR g.empreinte != r.empreinte OR g.empreinte_lignes IS DISTINCT FROM l.empreinte_lignes))
