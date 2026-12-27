@@ -1,6 +1,6 @@
 config {
   type: "assertion",
-  description: "Contrôle 1a-6 : données de moins de 26 h. (a) dernier chargement Odoo réussi (odoo_raw._load_log) ; (b) dernier calcul des tables de l'app (reporting.rafraichi_le). 24 h + 2 h de marge pour la durée de la synchro. Sans ce contrôle, une synchro en échec laisse l'app sur les chiffres de la veille sans le dire (cas du 27-29/11/2026)."
+  description: "Contrôle 1a-6 : données de moins de 26 h. (a) dernier chargement Odoo réussi (odoo_raw._load_log) ; (b) dernier calcul des tables de l'app (reporting.rafraichi_le) ; (c) dernières ventes Fever relues dans fever.api_order_sales, la table que l'app lit. 24 h + 2 h de marge pour la durée de la synchro. Sans ce contrôle, une synchro en échec laisse l'app sur les chiffres de la veille sans le dire (cas du 27-29/11/2026). Pour Fever, on regarde la table et non le journal fever.api_sync_log : du 15 au 27/12/2026, la copie écrivait dans fever.api_order_items et l'app ne recevait plus rien."
 }
 
 SELECT 'chargement Odoo (odoo_raw._load_log)' AS etape, MAX(loaded_utc) AS dernier_passage
@@ -10,3 +10,7 @@ UNION ALL
 SELECT 'calcul des tables (reporting.rafraichi_le)', MAX(horodatage)
 FROM `tempora-finance.reporting.rafraichi_le`
 HAVING MAX(horodatage) IS NULL OR MAX(horodatage) < TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 26 HOUR)
+UNION ALL
+SELECT 'ventes Fever (fever.api_order_sales)', MAX(last_seen_utc)
+FROM `tempora-finance.fever.api_order_sales`
+HAVING MAX(last_seen_utc) IS NULL OR MAX(last_seen_utc) < TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 26 HOUR)
