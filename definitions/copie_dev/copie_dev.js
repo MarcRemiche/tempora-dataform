@@ -49,9 +49,15 @@ operate("fonction_rubrique_pnl_dev", {tags: ["copie_dev"]}).queries(
   "(`tempora-finance.reporting.rubrique_pnl`(cat))");
 
 // Contrôle : chaque table copiée a le même nombre de lignes que l'original (vues exclues : elles peuvent dépendre de l'heure).
-assert("copie_dev_complete", {tags: ["copie_dev"], description: "Lot 1b : la copie d'essai reporting_dev a autant de lignes que reporting, table par table."})
-  .dependencies(TABLES)
-  .query(ctx => TABLES.map(t =>
-    `SELECT '${t}' AS table_copiee, (SELECT COUNT(*) FROM \`${SOURCE}.${t}\`) AS lignes_reporting, ` +
-    `(SELECT COUNT(*) FROM ${ctx.ref("reporting_dev", t)}) AS lignes_dev`).join("\nUNION ALL\n")
-    .replace(/^/, "SELECT * FROM (\n") + "\n) WHERE lignes_reporting != lignes_dev");
+// Dataform refuse tout le passage si une action a plus de 50 dépendances (limite Google) : le contrôle est donc
+// découpé en groupes de 40 tables (copie_dev_complete_1, _2…). Ne pas les réunir.
+const TAILLE_GROUPE = 40;
+for (let debut = 0; debut < TABLES.length; debut += TAILLE_GROUPE) {
+  const groupe = TABLES.slice(debut, debut + TAILLE_GROUPE);
+  assert(`copie_dev_complete_${debut / TAILLE_GROUPE + 1}`, {tags: ["copie_dev"], description: "Lot 1b : la copie d'essai reporting_dev a autant de lignes que reporting, table par table."})
+    .dependencies(groupe)
+    .query(ctx => groupe.map(t =>
+      `SELECT '${t}' AS table_copiee, (SELECT COUNT(*) FROM \`${SOURCE}.${t}\`) AS lignes_reporting, ` +
+      `(SELECT COUNT(*) FROM ${ctx.ref("reporting_dev", t)}) AS lignes_dev`).join("\nUNION ALL\n")
+      .replace(/^/, "SELECT * FROM (\n") + "\n) WHERE lignes_reporting != lignes_dev");
+}
